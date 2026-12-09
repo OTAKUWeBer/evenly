@@ -10,6 +10,7 @@ import '../core/csv.dart';
 import '../core/group.dart';
 import '../core/money.dart';
 import '../main.dart';
+import 'contacts.dart';
 import 'expense_editor.dart';
 import 'sync.dart';
 import 'theme.dart';
@@ -479,6 +480,18 @@ class _People extends StatelessWidget {
                 if (v == 'rename') {
                   final n = await askText(context, 'Rename', initial: m.name);
                   if (n != null && n.isNotEmpty) await app.updateMember(group, m.id, name: n);
+                } else if (v == 'photo') {
+                  final p = await pickContact(context);
+                  if (p == null || !context.mounted) return;
+                  if (p.photo == null) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text("${p.name}'s contact has no photo this phone can share.")));
+                    return;
+                  }
+                  await app.setPhoto(m.id, p.photo);
+                } else if (v == 'nophoto') {
+                  await app.setPhoto(m.id, null);
                 } else if (v == 'me') {
                   app.setMe(group, m.id);
                 } else if (v == 'remove') {
@@ -497,20 +510,59 @@ class _People extends StatelessWidget {
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                if (canPickContacts) const PopupMenuItem(value: 'photo', child: Text('Photo from contacts')),
+                if (app.photoOf(m.id) != null) const PopupMenuItem(value: 'nophoto', child: Text('Remove photo')),
                 if (m.id != me) const PopupMenuItem(value: 'me', child: Text('This is me')),
                 const PopupMenuItem(value: 'remove', child: Text('Remove from group')),
               ],
             ),
           ),
         const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final n = await askText(context, 'Add person');
-            if (n != null && n.isNotEmpty) await app.addMember(group, n);
-          },
-          icon: const Icon(Icons.person_add_alt_rounded),
-          label: const Text('Add person'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () async {
+                final n = await askText(context, 'Add person');
+                if (n != null && n.isNotEmpty) await app.addMember(group, n);
+              },
+              icon: const Icon(Icons.person_add_alt_rounded),
+              label: const Text('Add person'),
+            ),
+            if (canPickContacts)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final p = await pickContact(context);
+                  if (p != null) await app.addMember(group, p.name, photo: p.photo);
+                },
+                icon: const Icon(Icons.contacts_rounded),
+                label: const Text('From contacts'),
+              ),
+          ],
         ),
+        ...() {
+          final known = app.knownPeople(except: [for (final m in group.members.values) m.name]);
+          if (known.isEmpty) return const <Widget>[];
+          return [
+            const SizedBox(height: 14),
+            Text('From your other groups', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final k in known)
+                  ActionChip(
+                    avatar: Avatar(id: k.id, name: k.name, size: 24),
+                    label: Text(k.name),
+                    tooltip: 'Add ${k.name}',
+                    onPressed: () => app.addMember(group, k.name, photo: app.photoOf(k.id)),
+                  ),
+              ],
+            ),
+          ];
+        }(),
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: () => showShareSheet(context, group),
@@ -546,7 +598,7 @@ Future<void> showSettleSheet(BuildContext context, Group g, {Transfer? suggestio
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
-        final value = parseMoney(amount.text, g.currency);
+        final value = parseAmount(amount.text, g.currency);
         DropdownButtonFormField<String> pick(String label, String v, void Function(String) on) =>
             DropdownButtonFormField<String>(
               initialValue: v,

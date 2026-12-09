@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+
+import '../main.dart';
 
 const brand = Color(0xFF12B886); // fresh green: "all square"
 const owedColor = Color(0xFF12B886);
@@ -73,10 +77,14 @@ class Narrow extends StatelessWidget {
 
 /// Round avatar with a person's initial, coloured from their id.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.id, required this.name, this.size = 40});
+  const Avatar({super.key, required this.id, required this.name, this.size = 40, this.photo});
   final String id;
   final String name;
   final double size;
+
+  /// Shown instead of the initial. If null, the member's saved contact photo
+  /// (if any) is used.
+  final Uint8List? photo;
 
   static const _palette = [
     Color(0xFF5C7CFA),
@@ -92,6 +100,18 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _palette[id.codeUnits.fold<int>(0, (s, c) => s + c) % _palette.length];
+    final img = photo ?? AppScope.maybeOf(context)?.photoOf(id);
+    if (img != null) {
+      return Semantics(
+        label: name,
+        child: CircleAvatar(
+          radius: size / 2,
+          backgroundColor: color.withValues(alpha: 0.18),
+          backgroundImage: MemoryImage(img),
+          onBackgroundImageError: (_, _) {}, // a broken image just shows the colour
+        ),
+      );
+    }
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: color.withValues(alpha: 0.18),

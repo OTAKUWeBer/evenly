@@ -27,6 +27,11 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> _settings = {};
   final Map<String, Group> groups = {};
 
+  /// Contact photos, by member id. They stay on this device only: they are
+  /// never put in share codes, so nobody else's phone receives them.
+  final Map<String, Uint8List> _photos = {};
+  static const maxPhotoBytes = 1024 * 1024;
+
   Future<void> load({Directory? dir}) async {
     _dir = dir ?? Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}evenly');
     await Directory('${_dir.path}/groups').create(recursive: true);
@@ -67,6 +72,7 @@ class AppState extends ChangeNotifier {
         debugPrint('Skipping unreadable group file ${f.path}: $e');
       }
     }
+    await _loadPhotos();
     notifyListeners();
   }
 
@@ -93,6 +99,64 @@ class AppState extends ChangeNotifier {
   int unshared(Group g) {
     final since = ((_settings['shared'] as Map?)?[g.id] as num?)?.toInt() ?? 0;
     return g.ops.values.where((o) => o.clock > since).length;
+  }
+
+  // ---------------------------------------------------------------- photos
+
+  Directory get _photoDir => Directory('${_dir.path}/photos');
+  static final _safeId = RegExp(r'^[A-Za-z0-9-]{1,64}$');
+
+  Future<void> _loadPhotos() async {
+    if (!await _photoDir.exists()) return;
+    await for (final f in _photoDir.list()) {
+      if (f is! File || !f.path.endsWith('.img')) continue;
+      final id = f.uri.pathSegments.last.replaceAll('.img', '');
+      if (!_safeId.hasMatch(id) || await f.length() > maxPhotoBytes) continue;
+      try {
+        _photos[id] = await f.readAsBytes();
+      } catch (_) {}
+    }
+  }
+
+  Uint8List? photoOf(String memberId) => _photos[memberId];
+
+  /// Sets or (with null) removes a member's photo on this device.
+  Future<void> setPhoto(String memberId, Uint8List? bytes) async {
+    if (!_safeId.hasMatch(memberId)) return;
+    if (bytes != null && (bytes.isEmpty || bytes.length > maxPhotoBytes)) return;
+    final f = File('${_photoDir.path}/$memberId.img');
+    if (bytes == null) {
+      _photos.remove(memberId);
+      notifyListeners();
+      await _queue(f.path, () async {
+        if (await f.exists()) await f.delete();
+      });
+      return;
+    }
+    _photos[memberId] = bytes;
+    notifyListeners();
+    await _photoDir.create(recursive: true);
+    await _queue(f.path, () async {
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(f.path);
+    });
+  }
+
+  /// People from your other groups, newest groups first, for one-tap adding.
+  /// Skips you, removed people, and names already in [except].
+  List<({String id, String name})> knownPeople({Iterable<String> except = const []}) {
+    final seen = {for (final n in except) n.trim().toLowerCase(), myName.trim().toLowerCase()};
+    final out = <({String id, String name})>[];
+    for (final g in sortedGroups) {
+      final me = meIn(g);
+      for (final m in g.activeMembers) {
+        if (m.id == me || !seen.add(m.name.trim().toLowerCase())) continue;
+        out.add((id: m.id, name: m.name));
+        if (out.length == 20) return out;
+      }
+    }
+    return out;
   }
 
   Future<void> _saveSettings() => _writeAtomic(File('${_dir.path}/settings.json'), jsonEncode(_settings));
@@ -132,16 +196,21 @@ class AppState extends ChangeNotifier {
     required String emoji,
     required String myName,
     required List<String> others,
+    List<Uint8List?> otherPhotos = const [],
   }) async {
     final g = Group(_uuid.v4());
     final meId = _uuid.v4().substring(0, 8);
+    final ids = [for (final _ in others) _uuid.v4().substring(0, 8)];
     this.myName = myName;
     setMe(g, meId);
     await _apply(g, [
       {'_type': OpType.group, 'name': name, 'currency': currency, 'emoji': emoji},
       {'_type': OpType.member, 'id': meId, 'name': myName},
-      for (final o in others) {'_type': OpType.member, 'id': _uuid.v4().substring(0, 8), 'name': o},
+      for (var i = 0; i < others.length; i++) {'_type': OpType.member, 'id': ids[i], 'name': others[i]},
     ]);
+    for (var i = 0; i < others.length && i < otherPhotos.length; i++) {
+      if (otherPhotos[i] != null) await setPhoto(ids[i], otherPhotos[i]);
+    }
     return g;
   }
 
@@ -167,11 +236,12 @@ class AppState extends ChangeNotifier {
     {'_type': OpType.group, 'name': ?name, 'currency': ?currency, 'emoji': ?emoji},
   ]);
 
-  Future<String> addMember(Group g, String name) async {
+  Future<String> addMember(Group g, String name, {Uint8List? photo}) async {
     final id = _uuid.v4().substring(0, 8);
     await _apply(g, [
       {'_type': OpType.member, 'id': id, 'name': name},
     ]);
+    if (photo != null) await setPhoto(id, photo);
     return id;
   }
 
@@ -214,6 +284,9 @@ class AppState extends ChangeNotifier {
   Future<void> removeGroup(Group g) async {
     groups.remove(g.id);
     final f = File('${_dir.path}/groups/${g.id}.json');
+    for (final id in g.members.keys) {
+      if (_photos.containsKey(id)) await setPhoto(id, null); // photos leave with the group
+    }
     notifyListeners();
     // Queued behind any save still running, so the file can't come back.
     await _queue(f.path, () async {

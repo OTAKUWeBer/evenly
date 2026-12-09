@@ -28,6 +28,11 @@ your friends, without any server at all.**
 - **Four ways to split:** equally, exact amounts, percentages or shares, with every cent
   accounted for.
 - **Who owes whom:** live balances and the fewest payments needed to settle everyone.
+- **Add people from your contacts** on phones, with the name and photo you saved for them.
+  Evenly only sees the one contact you tap (no contacts permission), never reads phone
+  numbers, and keeps photos on your device: they are never sent to anyone.
+- **One-tap friends:** people from your other groups are suggested when you make a new one.
+- **Type bills as you read them:** the amount field adds up `45+12.5+8`, or splits `120/4`.
 - **Several payers** for one expense ("I paid the hotel, you paid the car").
 - **Record payments** when someone pays back.
 - **Undo and Recently deleted:** anything deleted can be restored, and every change shows
@@ -80,6 +85,8 @@ Evenly has no servers, accounts, analytics or ads, and makes no network requests
 | Protection | How |
 |---|---|
 | Your data stays with you | Stored only in the app's private folder on your device |
+| The app can't go online | The Android app has no internet permission at all, so Android itself blocks it from sending data |
+| Contacts stay private | The system contact picker shares only the contact you tap; Evenly never asks for access to your address book |
 | A broken or hostile share code can't harm the app | Every incoming change is checked (types, lengths, amounts, totals); bad ones are dropped, the rest still apply |
 | No "zip bombs" | Share codes are capped at 8 MB and unpacking stops at 32 MB |
 | No lost data on crashes | Files are written to a temp file and then swapped in, one write at a time |

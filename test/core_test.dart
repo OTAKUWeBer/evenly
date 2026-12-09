@@ -346,4 +346,25 @@ void main() {
       expect(csv.trim().split('\r\n').length, 3);
     });
   });
+
+  group('amount maths', () {
+    test('adds, subtracts, multiplies and divides', () {
+      expect(parseAmount('45+12.5+8', 'USD'), 6550);
+      expect(parseAmount('120/4', 'USD'), 3000);
+      expect(parseAmount('3*15', 'USD'), 4500);
+      expect(parseAmount('3 × 15', 'USD'), 4500);
+      expect(parseAmount('100-20*2', 'USD'), 6000); // * before -
+      expect(parseAmount('10/3', 'USD'), 333); // rounded to the cent
+      expect(parseAmount('12,50+1,50', 'EUR'), 1400);
+      expect(parseAmount('1000+500', 'JPY'), 1500);
+      expect(parseAmount('12.5', 'USD'), 1250); // plain numbers still work
+    });
+
+    test('rejects nonsense and non-positive results', () {
+      for (final bad in ['', '5+', '+5', '5++5', '5/0', '5-10', 'abc', '5+x', '(5)', '-5']) {
+        expect(parseAmount(bad, 'USD'), isNull, reason: bad);
+      }
+      expect(parseAmount('9' * 200, 'USD'), isNull);
+    });
+  });
 }

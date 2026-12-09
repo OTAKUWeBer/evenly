@@ -557,6 +557,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
+  system_contact_picker:
+    dependency: "direct main"
+    description:
+      name: system_contact_picker
+      sha256: "418e9f6dd617907daca752c10fd8f5051337271c76c19f16d62f95d817e3e6ab"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.4"
   term_glyph:
     dependency: transitive
     description:

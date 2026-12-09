@@ -107,3 +107,55 @@ int? parseMoney(String input, String currency) {
   final p = _pow10(digits);
   return int.parse(whole.isEmpty ? '0' : whole) * p + (frac.isEmpty ? 0 : int.parse(frac.padRight(digits, '0')));
 }
+
+/// Like [parseMoney], but also does simple maths so a bill can be typed as
+/// it is read: "45+12.5+8", "120/4", "3*15". Returns minor units, or null if
+/// the text isn't a valid positive amount.
+int? parseAmount(String input, String currency) {
+  final s = input.replaceAll('×', '*').replaceAll('÷', '/').replaceAll(RegExp(r'\s'), '');
+  if (s.isEmpty || s.length > 120) return null;
+  if (!RegExp(r'[+*/]|(?<=.)-').hasMatch(s)) return parseMoney(input, currency);
+  final tokens = RegExp(r'[0-9.,]+|[+\-*/]').allMatches(s).map((m) => m[0]!).toList();
+  if (tokens.join() != s) return null;
+  final unit = pow10(minorDigits(currency));
+  double? number(String t) {
+    final minor = parseMoney(t, currency);
+    return minor == null ? null : minor / unit;
+  }
+
+  // term (+|- term)* ; term = number ((*|/) number)*
+  var i = 0;
+  double? term() {
+    if (i >= tokens.length) return null;
+    var v = number(tokens[i++]);
+    while (v != null && i < tokens.length && (tokens[i] == '*' || tokens[i] == '/')) {
+      final op = tokens[i++];
+      final n = i < tokens.length ? number(tokens[i++]) : null;
+      if (n == null || (op == '/' && n == 0)) return null;
+      v = op == '*' ? v * n : v / n;
+    }
+    return v;
+  }
+
+  var total = term();
+  while (total != null && i < tokens.length) {
+    final op = tokens[i++];
+    if (op != '+' && op != '-') return null;
+    final t = term();
+    if (t == null) return null;
+    total = op == '+' ? total + t : total - t;
+  }
+  if (total == null || total <= 0 || total * unit > 1e15) return null;
+  return (total * unit).round();
+}
+
+/// True when [input] uses maths, so the UI can show the result.
+bool isAmountMaths(String input) => RegExp(r'[+*/×÷]|(?<=\d)-').hasMatch(input);
+
+int pow10(int n) {
+  var r = 1;
+  for (var k = 0; k < n; k++) {
+    r *= 10;
+  }
+  return r;
+}

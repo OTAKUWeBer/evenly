@@ -1,9 +1,11 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/group.dart';
 import '../core/money.dart';
 import '../main.dart';
+import 'contacts.dart';
 import 'group_screen.dart';
 import 'theme.dart';
 
@@ -21,7 +23,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _me = TextEditingController();
   final _friend = TextEditingController();
   final _friendFocus = FocusNode();
-  final _friends = <String>[];
+  final _friends = <({String name, Uint8List? photo})>[];
   String _emoji = groupEmojis.first;
   String _currency = 'USD';
   bool _saving = false;
@@ -44,8 +46,19 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   void _addFriend() {
     final n = _friend.text.trim();
     if (n.isEmpty) return;
-    setState(() => _friends.add(n));
+    _addPerson(n, null);
     _friend.clear();
+  }
+
+  void _addPerson(String name, Uint8List? photo) {
+    final dupe = _friends.any((f) => f.name.toLowerCase() == name.toLowerCase());
+    if (dupe) return;
+    setState(() => _friends.add((name: name, photo: photo)));
+  }
+
+  Future<void> _fromContacts() async {
+    final p = await pickContact(context);
+    if (p != null) _addPerson(p.name, p.photo);
   }
 
   bool get _valid => _name.text.trim().isNotEmpty && _me.text.trim().isNotEmpty;
@@ -58,10 +71,36 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       currency: _currency,
       emoji: _emoji,
       myName: _me.text.trim(),
-      others: _friends,
+      others: [for (final f in _friends) f.name],
+      otherPhotos: [for (final f in _friends) f.photo],
     );
     if (!mounted) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => GroupScreen(groupId: g.id)));
+  }
+
+  /// One-tap chips for people from your other groups.
+  List<Widget> _suggestions(ThemeData t) {
+    final app = AppScope.of(context);
+    final people = app.knownPeople(except: [_me.text, for (final f in _friends) f.name]);
+    if (people.isEmpty) return const [];
+    return [
+      const SizedBox(height: 16),
+      Text('From your other groups', style: TextStyle(color: t.colorScheme.onSurfaceVariant)),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final p in people)
+            ActionChip(
+              avatar: Avatar(id: p.id, name: p.name, size: 24),
+              label: Text(p.name),
+              tooltip: 'Add ${p.name}',
+              onPressed: () => _addPerson(p.name, app.photoOf(p.id)),
+            ),
+        ],
+      ),
+    ];
   }
 
   @override
@@ -133,6 +172,17 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 _friendFocus.requestFocus(); // keep typing the next name
               },
             ),
+            if (canPickContacts) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _fromContacts,
+                  icon: const Icon(Icons.contacts_rounded),
+                  label: const Text('Add from contacts'),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -140,12 +190,14 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               children: [
                 for (var i = 0; i < _friends.length; i++)
                   InputChip(
-                    avatar: Avatar(id: 'f$i', name: _friends[i], size: 24),
-                    label: Text(_friends[i]),
+                    avatar: Avatar(id: 'f$i', name: _friends[i].name, size: 24, photo: _friends[i].photo),
+                    label: Text(_friends[i].name),
+                    deleteButtonTooltipMessage: 'Remove ${_friends[i].name}',
                     onDeleted: () => setState(() => _friends.removeAt(i)),
                   ),
               ],
             ),
+            ..._suggestions(t),
             const SizedBox(height: 8),
             Text(
               'Friends can join later by importing the group from a link you send them.',

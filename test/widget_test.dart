@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:evenly/core/balances.dart';
 import 'package:evenly/data/app_state.dart';
@@ -228,5 +229,63 @@ void main() {
     await app.flush();
     expect(app.groups, isEmpty);
     expect(File('${tmp.path}/groups/${g.id}.json').existsSync(), isFalse);
+  });
+
+  test('contact photos stay on this device and leave with the group', () async {
+    final tmp = await Directory.systemTemp.createTemp('evenly-test-');
+    addTearDown(() => tmp.delete(recursive: true));
+    final ana = AppState();
+    await ana.load(dir: tmp);
+    final photo = Uint8List.fromList(List.generate(500, (i) => i % 256));
+    final g = await ana.createGroup(
+      name: 'Trip',
+      currency: 'USD',
+      emoji: '',
+      myName: 'Ana',
+      others: ['Ben', 'Cy'],
+      otherPhotos: [photo, null],
+    );
+    final ben = g.members.values.firstWhere((m) => m.name == 'Ben').id;
+    final cy = g.members.values.firstWhere((m) => m.name == 'Cy').id;
+    expect(ana.photoOf(ben), photo);
+    expect(ana.photoOf(cy), isNull);
+
+    // Never sent to friends: the share code doesn't carry it.
+    final code = ana.shareMessage(g);
+    final friend = AppState();
+    await friend.load(dir: Directory('${tmp.path}/friend'));
+    await friend.importText(code);
+    expect(friend.photoOf(ben), isNull);
+
+    // Survives a restart.
+    await ana.flush();
+    final again = AppState();
+    await again.load(dir: tmp);
+    expect(again.photoOf(ben), photo);
+
+    // Oversized or hostile ids are refused.
+    await again.setPhoto(cy, Uint8List(AppState.maxPhotoBytes + 1));
+    await again.setPhoto('../evil', photo);
+    expect(again.photoOf(cy), isNull);
+    expect(File('${tmp.path}/evil.img').existsSync(), isFalse);
+
+    // Removing the group deletes its photos.
+    await again.removeGroup(again.groups[g.id]!);
+    await again.flush();
+    expect(again.photoOf(ben), isNull);
+    expect(Directory('${tmp.path}/photos').listSync(), isEmpty);
+  });
+
+  test('people from other groups are suggested once, without you', () async {
+    final tmp = await Directory.systemTemp.createTemp('evenly-test-');
+    addTearDown(() => tmp.delete(recursive: true));
+    final app = AppState();
+    await app.load(dir: tmp);
+    await app.createGroup(name: 'Flat', currency: 'USD', emoji: '', myName: 'Ana', others: ['Ben', 'Cy']);
+    await app.createGroup(name: 'Trip', currency: 'USD', emoji: '', myName: 'Ana', others: ['ben', 'Dee']);
+    final names = app.knownPeople().map((p) => p.name.toLowerCase()).toList();
+    expect(names..sort(), ['ben', 'cy', 'dee']); // no duplicates, no "Ana"
+    expect(app.knownPeople(except: ['Cy', 'DEE']).map((p) => p.name.toLowerCase()), ['ben']);
+    await app.flush();
   });
 }

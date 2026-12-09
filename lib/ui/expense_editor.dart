@@ -99,7 +99,7 @@ class _ExpenseEditorState extends State<ExpenseEditor> {
     super.dispose();
   }
 
-  int get _total => parseMoney(_amount.text, g.currency) ?? 0;
+  int get _total => parseAmount(_amount.text, g.currency) ?? 0;
 
   Map<String, int> get _values {
     switch (_mode) {
@@ -123,7 +123,7 @@ class _ExpenseEditorState extends State<ExpenseEditor> {
 
   String? get _error {
     if (_title.text.trim().isEmpty) return 'Add a description';
-    if (_amount.text.trim().isNotEmpty && parseMoney(_amount.text, g.currency) == null) return 'Check the amount';
+    if (_amount.text.trim().isNotEmpty && parseAmount(_amount.text, g.currency) == null) return 'Check the amount';
     if (_total > maxAmount) return 'That amount is too large';
     final v = _values;
     if (v.values.any((x) => x < 0) || _payers.values.any((x) => x < 0)) return "Amounts can't be negative";
@@ -209,9 +209,16 @@ class _ExpenseEditorState extends State<ExpenseEditor> {
             const SizedBox(height: 12),
             TextField(
               controller: _amount,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              // "signed" keyboards include + and -, so a bill can be typed as 45+12.5
+              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
               style: t.textTheme.headlineSmall!.copyWith(fontWeight: FontWeight.w700),
-              decoration: InputDecoration(labelText: 'Amount', suffixText: g.currency),
+              decoration: InputDecoration(
+                labelText: 'Amount',
+                suffixText: g.currency,
+                helperText: isAmountMaths(_amount.text)
+                    ? (_total > 0 ? '= ${formatMoney(_total, g.currency)}' : 'Check the sum')
+                    : 'Tip: you can add up items, like 45+12.5',
+              ),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
