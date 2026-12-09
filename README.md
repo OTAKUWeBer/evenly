@@ -113,10 +113,10 @@ Download the latest build from [**Releases**](https://github.com/OTAKUWeBer/even
 
 | Platform | File |
 |---|---|
-| Android (most phones) | `Evenly-1.0.0-android-arm64.apk` |
-| Android (older phones) | `Evenly-1.0.0-android-armv7.apk` |
-| Android (emulators, Chromebooks) | `Evenly-1.0.0-android-x86_64.apk` |
-| Windows 10/11 | `Evenly-1.0.0-windows-x64.zip` (unzip, run `evenly.exe`) |
+| Android (most phones) | `Evenly-<version>-android-arm64.apk` |
+| Android (older phones) | `Evenly-<version>-android-armv7.apk` |
+| Android (emulators, Chromebooks) | `Evenly-<version>-android-x86_64.apk` |
+| Windows 10/11 | `Evenly-<version>-windows-x64.zip` (unzip, run `evenly.exe`) |
 
 Linux, macOS and iOS build from the same code but aren't published yet; you can build
 them yourself from source (iOS needs an Apple developer account to install).
